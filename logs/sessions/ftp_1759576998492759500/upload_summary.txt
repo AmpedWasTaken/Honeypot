@@ -1,0 +1,15 @@
+
+=== FILE UPLOAD SUMMARY ===
+Session ID: ftp_1759576998492759500
+Client IP: [::1]:52799
+Username: admin
+Original Path: \\\\root/password_hack.sh
+Quarantine Path: \tmp\uploaded\ftp_1759576998492759500\20251004_132318_password_hack.sh
+File Size: 11 bytes
+File Extension: .sh
+Upload Time: 2025-10-04T13:23:18+02:00
+Is Dangerous: true
+Content Preview (first 200 chars):
+hello world
+================================
+

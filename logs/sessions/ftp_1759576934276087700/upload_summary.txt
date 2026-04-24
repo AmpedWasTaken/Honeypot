@@ -1,0 +1,30 @@
+
+=== FILE UPLOAD SUMMARY ===
+Session ID: ftp_1759576934276087700
+Client IP: [::1]:52747
+Username: admin
+Original Path: \\\\root/password_hack.sh
+Quarantine Path: \tmp\uploaded\ftp_1759576934276087700\20251004_132214_password_hack.sh
+File Size: 11 bytes
+File Extension: .sh
+Upload Time: 2025-10-04T13:22:14+02:00
+Is Dangerous: true
+Content Preview (first 200 chars):
+hello world
+================================
+
+
+=== FILE UPLOAD SUMMARY ===
+Session ID: ftp_1759576934276087700
+Client IP: [::1]:52747
+Username: admin
+Original Path: \\\\root/password_hack.sh
+Quarantine Path: \tmp\uploaded\ftp_1759576934276087700\20251004_132236_password_hack.sh
+File Size: 11 bytes
+File Extension: .sh
+Upload Time: 2025-10-04T13:22:36+02:00
+Is Dangerous: true
+Content Preview (first 200 chars):
+hello world
+================================
+

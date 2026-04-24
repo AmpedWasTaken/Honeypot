@@ -1,0 +1,54 @@
+server:
+  ssh:
+    port: 2222
+    host: "0.0.0.0"
+    banner: "Ubuntu 20.04.6 LTS"
+    max_auth_tries: 3
+    password_auth: true
+    public_key_auth: true
+  
+  ftp:
+    port: 2121
+    host: "0.0.0.0"
+    passive_ports:
+      start: 30000
+      end: 30100
+    max_connections: 100
+
+logging:
+  level: "info"
+  file: "honeypot.log"
+  json_format: true
+  log_commands: true
+  log_file_operations: true
+  log_network_activity: true
+  # Separate log files for different activities
+  auth_log: "logs/auth.log"
+  command_log: "logs/commands.log"
+  file_log: "logs/files.log"
+  session_log: "logs/sessions.log"
+  security_log: "logs/security.log"
+
+sandbox:
+  enabled: true
+  max_sessions: 50
+  session_timeout: "30m"
+  memory_limit: "100MB"
+  disk_quota: "1GB"
+
+filesystem:
+  root_path: "./fake_fs"
+  create_common_dirs: true
+  fake_users: true
+  fake_processes: true
+
+auth:
+  users:
+    - username: "admin"
+      password: "admin"
+    - username: "root"
+      password: "root"
+    - username: "user"
+      password: "user"
+    - username: "guest"
+      password: "guest"

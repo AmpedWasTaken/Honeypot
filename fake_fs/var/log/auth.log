@@ -1,0 +1,7 @@
+Jan  1 00:00:01 ubuntu-server systemd[1]: Started Session 1 of user root.
+Jan  1 00:00:01 ubuntu-server systemd[1]: Starting Session 1 of user root.
+Jan  1 00:00:01 ubuntu-server systemd[1]: Created slice user-0.slice.
+Jan  1 00:00:01 ubuntu-server systemd[1]: Starting User Manager for UID 0...
+Jan  1 00:00:01 ubuntu-server systemd[1]: Started User Manager for UID 0.
+Jan  1 00:00:01 ubuntu-server systemd[1]: Started Session 2 of user root.
+Jan  1 00:00:01 ubuntu-server systemd[1]: Starting Session 2 of user root.
