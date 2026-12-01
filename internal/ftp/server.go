@@ -80,8 +80,9 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" { continue }
 		if strings.ContainsAny(line, "\r\n\x00") { c.reply("500 Invalid command"); return }
-		cmd, arg, _ := strings.Cut(line, " ")
-		cmd, arg = strings.ToUpper(cmd), strings.TrimSpace(arg)
+		parts := strings.Fields(line)
+		cmd := strings.ToUpper(parts[0])
+		arg := strings.TrimSpace(line[len(parts[0]):])
 		// Never record submitted passwords, even when authentication fails.
 		record := line
 		if cmd == "PASS" || cmd == "ACCT" { record = cmd + " [REDACTED]" }

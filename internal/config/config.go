@@ -110,13 +110,13 @@ func Load(configPath string) (*Config, error) {
 	return &config, nil
 }
 
-func setDefaults() {
+func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.ssh.port", 2222)
 	v.SetDefault("server.ssh.host", "127.0.0.1")
 	v.SetDefault("server.ssh.banner", "Ubuntu 20.04.6 LTS")
 	v.SetDefault("server.ssh.max_auth_tries", 3)
 	v.SetDefault("server.ssh.password_auth", true)
-	v.SetDefault("server.ssh.public_key_auth", true)
+	v.SetDefault("server.ssh.public_key_auth", false)
 
 	v.SetDefault("server.ftp.port", 2121)
 	v.SetDefault("server.ftp.host", "127.0.0.1")

@@ -2,7 +2,7 @@ package ssh
 
 import (
 	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 
 	"honeypot/internal/filesystem"
@@ -272,7 +272,7 @@ func (s *FakeShell) handleCD(args []string) string {
 	}
 
 	// Clean up the path
-	newDir = filepath.Clean(newDir)
+	newDir = path.Clean(newDir)
 
 	if s.fs.IsDir(newDir) {
 		s.currentDir = newDir
