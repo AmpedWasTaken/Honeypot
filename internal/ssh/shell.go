@@ -2,7 +2,7 @@ package ssh
 
 import (
 	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 
 	"honeypot/internal/filesystem"
@@ -101,13 +101,15 @@ func (s *FakeShell) Run(sess ssh.Session) {
 				break
 			}
 
+			if lineBuffer.Len() >= 4096 { return }
+
 			// Add character to buffer and echo it
 			lineBuffer.WriteByte(char)
 			sess.Write([]byte{char})
 		}
 
 		command := strings.TrimSpace(lineBuffer.String())
-		s.logger.Info("Received command: ", command, " in session: ", s.sessionID)
+		
 
 		if command == "" {
 			continue
@@ -130,7 +132,9 @@ func (s *FakeShell) Run(sess ssh.Session) {
 }
 
 func (s *FakeShell) ExecuteCommand(command string) string {
+	if len(command) > 4096 { return "command too long" }
 	s.sandboxManager.AddCommand(s.sessionID, command)
+	s.logger.LogCommand(s.sessionID, s.clientIP, s.username, command, true, nil)
 
 	parts := strings.Fields(command)
 	if len(parts) == 0 {
@@ -268,7 +272,7 @@ func (s *FakeShell) handleCD(args []string) string {
 	}
 
 	// Clean up the path
-	newDir = filepath.Clean(newDir)
+	newDir = path.Clean(newDir)
 
 	if s.fs.IsDir(newDir) {
 		s.currentDir = newDir

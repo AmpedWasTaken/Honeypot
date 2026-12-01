@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net"
 	"sync"
 
 	"honeypot/internal/config"
@@ -13,77 +14,56 @@ import (
 )
 
 type Manager struct {
-	config         *config.Config
-	logger         logger.LoggerInterface
+	config *config.Config
+	logger logger.LoggerInterface
 	sandboxManager *sandbox.Manager
-	sshServer      *ssh.Server
-	ftpServer      *ftp.Server
-	wg             sync.WaitGroup
+	wg sync.WaitGroup
+	cancel context.CancelFunc
+	errors chan error
 }
 
-func NewManager(cfg *config.Config, logger logger.LoggerInterface, sandboxManager *sandbox.Manager) *Manager {
-	return &Manager{
-		config:         cfg,
-		logger:         logger,
-		sandboxManager: sandboxManager,
-	}
+func NewManager(cfg *config.Config, log logger.LoggerInterface, sessions *sandbox.Manager) *Manager {
+	return &Manager{config: cfg, logger: log, sandboxManager: sessions, errors: make(chan error, 2)}
 }
 
-func (m *Manager) Start(ctx context.Context) error {
-	var err error
+func (m *Manager) Errors() <-chan error { return m.errors }
 
-	// Initialize SSH server
-	m.sshServer, err = ssh.NewServer(m.config, m.logger, m.sandboxManager)
-	if err != nil {
-		return fmt.Errorf("failed to create SSH server: %v", err)
+func (m *Manager) Start(parent context.Context) error {
+	sshServer, err := ssh.NewServer(m.config, m.logger, m.sandboxManager)
+	if err != nil { return err }
+	ftpServer, err := ftp.NewServer(m.config, m.logger, m.sandboxManager)
+	if err != nil { return err }
+	sshListener, err := net.Listen("tcp", net.JoinHostPort(m.config.Server.SSH.Host, fmt.Sprint(m.config.Server.SSH.Port)))
+	if err != nil { return fmt.Errorf("SSH listener: %w", err) }
+	ftpListener, err := net.Listen("tcp", net.JoinHostPort(m.config.Server.FTP.Host, fmt.Sprint(m.config.Server.FTP.Port)))
+	if err != nil { _ = sshListener.Close(); return fmt.Errorf("FTP listener: %w", err) }
+	ctx, cancel := context.WithCancel(parent)
+	m.cancel = cancel
+	for _, item := range []struct {
+		name string
+		listener net.Listener
+		serve func(context.Context, net.Listener) error
+	}{
+		{"SSH", newLimitedListener(sshListener, m.config.Sandbox.MaxSessions), sshServer.Start},
+		{"FTP", newLimitedListener(ftpListener, m.config.Server.FTP.MaxConnections), ftpServer.Start},
+	} {
+		m.wg.Add(1)
+		go func(name string, listener net.Listener, serve func(context.Context, net.Listener) error) {
+			defer m.wg.Done()
+			defer listener.Close()
+			if err := serve(ctx, listener); err != nil && ctx.Err() == nil {
+				m.errors <- fmt.Errorf("%s server: %w", name, err)
+				cancel()
+			}
+		}(item.name, item.listener, item.serve)
 	}
-
-	// Initialize FTP server
-	m.ftpServer, err = ftp.NewServer(m.config, m.logger, m.sandboxManager)
-	if err != nil {
-		return fmt.Errorf("failed to create FTP server: %v", err)
-	}
-
-	// Start SSH server
-	m.wg.Add(1)
-	go func() {
-		defer m.wg.Done()
-		if err := m.sshServer.Start(ctx); err != nil {
-			m.logger.Error("SSH server error: ", err)
-		}
-	}()
-
-	// Start FTP server
-	m.wg.Add(1)
-	go func() {
-		defer m.wg.Done()
-		if err := m.ftpServer.Start(ctx); err != nil {
-			m.logger.Error("FTP server error: ", err)
-		}
-	}()
-
 	return nil
 }
 
 func (m *Manager) Stop(ctx context.Context) error {
-	m.logger.Info("Stopping servers...")
-
-	// Shutdown sandbox manager
+	if m.cancel != nil { m.cancel() }
 	m.sandboxManager.Shutdown()
-
-	// Wait for servers to stop
 	done := make(chan struct{})
-	go func() {
-		m.wg.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		m.logger.Info("All servers stopped successfully")
-		return nil
-	case <-ctx.Done():
-		m.logger.Warn("Server shutdown timeout")
-		return ctx.Err()
-	}
+	go func() { m.wg.Wait(); close(done) }()
+	select { case <-done: return nil; case <-ctx.Done(): return ctx.Err() }
 }

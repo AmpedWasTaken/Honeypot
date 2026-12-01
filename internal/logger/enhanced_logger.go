@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -34,40 +35,19 @@ type EnhancedLogger struct {
 }
 
 func NewEnhancedLogger(cfg *config.LoggingConfig) (*EnhancedLogger, error) {
-	// Create logs directory
-	if err := os.MkdirAll("logs", 0755); err != nil {
-		return nil, fmt.Errorf("failed to create logs directory: %v", err)
+	logger := &EnhancedLogger{config: cfg}
+	targets := []struct{ path string; dest **os.File }{
+		{cfg.AuthLog, &logger.authFile}, {cfg.CommandLog, &logger.commandFile},
+		{cfg.FileLog, &logger.fileFile}, {cfg.SessionLog, &logger.sessionFile},
+		{cfg.SecurityLog, &logger.securityFile},
 	}
-
-	logger := &EnhancedLogger{
-		config: cfg,
-	}
-
-	// Open log files
-	var err error
-	logger.authFile, err = os.OpenFile(cfg.AuthLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open auth log: %v", err)
-	}
-
-	logger.commandFile, err = os.OpenFile(cfg.CommandLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open command log: %v", err)
-	}
-
-	logger.fileFile, err = os.OpenFile(cfg.FileLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file log: %v", err)
-	}
-
-	logger.sessionFile, err = os.OpenFile(cfg.SessionLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open session log: %v", err)
-	}
-
-	logger.securityFile, err = os.OpenFile(cfg.SecurityLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open security log: %v", err)
+	for _, target := range targets {
+		if target.path == "" { logger.Close(); return nil, fmt.Errorf("empty log path") }
+		if err := os.MkdirAll(filepath.Dir(target.path), 0700); err != nil { logger.Close(); return nil, err }
+		file, err := os.OpenFile(target.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		if err != nil { logger.Close(); return nil, err }
+		*target.dest = file
+		if err := file.Chmod(0600); err != nil { logger.Close(); return nil, err }
 	}
 
 	return logger, nil
@@ -75,7 +55,7 @@ func NewEnhancedLogger(cfg *config.LoggingConfig) (*EnhancedLogger, error) {
 
 func (l *EnhancedLogger) LogAuthAttempt(sessionID, clientIP, username, authMethod string, success bool, err error) {
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Level:     "info",
 		Message:   "Authentication attempt",
 		SessionID: sessionID,
@@ -95,7 +75,7 @@ func (l *EnhancedLogger) LogCommand(sessionID, clientIP, username, command strin
 	}
 
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Level:     "info",
 		Message:   "Command executed",
 		SessionID: sessionID,
@@ -115,7 +95,7 @@ func (l *EnhancedLogger) LogFileOperation(sessionID, clientIP, username, operati
 	}
 
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Level:     "info",
 		Message:   "File operation",
 		SessionID: sessionID,
@@ -133,7 +113,7 @@ func (l *EnhancedLogger) LogFileOperation(sessionID, clientIP, username, operati
 
 func (l *EnhancedLogger) LogSession(sessionID, clientIP, username string, event string, success bool, metadata map[string]interface{}) {
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Level:     "info",
 		Message:   event,
 		SessionID: sessionID,
@@ -148,7 +128,7 @@ func (l *EnhancedLogger) LogSession(sessionID, clientIP, username string, event 
 
 func (l *EnhancedLogger) LogSecurityEvent(sessionID, clientIP, username, event string, severity string, metadata map[string]interface{}) {
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Level:     severity,
 		Message:   "Security event",
 		SessionID: sessionID,
@@ -171,9 +151,7 @@ func (l *EnhancedLogger) writeToFile(file *os.File, entry LogEntry) {
 		return
 	}
 
-	file.Write(jsonData)
-	file.Write([]byte("\n"))
-	file.Sync()
+	if _, err := file.Write(append(jsonData, '\n')); err != nil { fmt.Fprintln(os.Stderr, "event log write:", err) }
 }
 
 func (l *EnhancedLogger) Close() {
@@ -222,7 +200,7 @@ func (l *EnhancedLogger) Warn(args ...interface{}) {
 // LogSessionActivity creates a session-specific log entry
 func (l *EnhancedLogger) LogSessionActivity(sessionID, clientIP, username, activity string, success bool, metadata map[string]interface{}) {
 	entry := LogEntry{
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Level:     "info",
 		Message:   activity,
 		SessionID: sessionID,
@@ -243,13 +221,13 @@ func (l *EnhancedLogger) LogSessionActivity(sessionID, clientIP, username, activ
 func (l *EnhancedLogger) writeToSessionFile(sessionID string, entry LogEntry) {
 	// Create session-specific log directory
 	sessionDir := fmt.Sprintf("logs/sessions/%s", sessionID)
-	if err := os.MkdirAll(sessionDir, 0755); err != nil {
+	if err := os.MkdirAll(sessionDir, 0700); err != nil {
 		return
 	}
 
 	// Create session-specific log file
 	sessionLogFile := fmt.Sprintf("%s/activity.log", sessionDir)
-	file, err := os.OpenFile(sessionLogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	file, err := os.OpenFile(sessionLogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return
 	}
