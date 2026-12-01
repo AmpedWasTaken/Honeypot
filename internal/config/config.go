@@ -26,6 +26,7 @@ type SSHConfig struct {
 	Port          int    `mapstructure:"port"`
 	Host          string `mapstructure:"host"`
 	Banner        string `mapstructure:"banner"`
+	HostKeyFile   string `mapstructure:"host_key_file"`
 	MaxAuthTries  int    `mapstructure:"max_auth_tries"`
 	PasswordAuth  bool   `mapstructure:"password_auth"`
 	PublicKeyAuth bool   `mapstructure:"public_key_auth"`
@@ -111,6 +112,7 @@ func Load(configPath string) (*Config, error) {
 }
 
 func setDefaults(v *viper.Viper) {
+	v.SetDefault("server.ssh.host_key_file", "data/ssh_host_ed25519_key")
 	v.SetDefault("server.ssh.port", 2222)
 	v.SetDefault("server.ssh.host", "127.0.0.1")
 	v.SetDefault("server.ssh.banner", "Ubuntu 20.04.6 LTS")
@@ -184,6 +186,9 @@ func validateConfig(config *Config) error {
 		if net.ParseIP(host) == nil {
 			return fmt.Errorf("listener host must be an IP address")
 		}
+	}
+	if strings.TrimSpace(config.Server.SSH.HostKeyFile) == "" {
+		return fmt.Errorf("SSH host_key_file must not be empty")
 	}
 	if config.Server.SSH.MaxAuthTries < 1 || config.Server.SSH.MaxAuthTries > 20 {
 		return fmt.Errorf("max_auth_tries must be between 1 and 20")

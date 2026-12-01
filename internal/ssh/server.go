@@ -29,6 +29,8 @@ func NewServer(cfg *config.Config, log logger.LoggerInterface, sessions *sandbox
 	if err != nil { return nil, err }
 	timeout, err := time.ParseDuration(cfg.Sandbox.SessionTimeout)
 	if err != nil { return nil, err }
+	signer, err := loadOrCreateHostKey(cfg.Server.SSH.HostKeyFile)
+	if err != nil { return nil, fmt.Errorf("SSH host key: %w", err) }
 	s := &Server{config: cfg, logger: log, sandboxManager: sessions, fakeFS: fakeFS}
 	s.server = &ssh.Server{
 		Addr: net.JoinHostPort(cfg.Server.SSH.Host, fmt.Sprint(cfg.Server.SSH.Port)),
@@ -53,6 +55,9 @@ func NewServer(cfg *config.Config, log logger.LoggerInterface, sessions *sandbox
 			return success
 		},
 	}
+	s.server.AddHostKey(signer)
+	if !cfg.Server.SSH.PasswordAuth { s.server.PasswordHandler = nil }
+	if !cfg.Server.SSH.PublicKeyAuth { s.server.PublicKeyHandler = nil }
 	return s, nil
 }
 

@@ -7,7 +7,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/honeypot .
 
 FROM alpine:3.23
 RUN addgroup -S -g 10001 sensor && adduser -S -D -H -u 10001 -G sensor sensor \
-    && mkdir -p /app/logs && chown -R 10001:10001 /app
+    && mkdir -p /app/logs /app/data && chown -R 10001:10001 /app
 WORKDIR /app
 COPY --from=build /out/honeypot /usr/local/bin/honeypot
 COPY config.container.yaml /app/config.yaml
