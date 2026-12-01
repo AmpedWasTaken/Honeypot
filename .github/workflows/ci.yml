@@ -17,6 +17,7 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
       - run: go mod download
+      - run: git diff --exit-code -- go.mod go.sum
       - run: go mod verify
       - run: go vet ./...
       - run: go test -race -count=1 -timeout=2m ./...
