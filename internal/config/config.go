@@ -2,7 +2,9 @@ package config
 
 import (
 	"fmt"
-	"os"
+	"net"
+	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 )
@@ -80,14 +82,15 @@ type UserCredential struct {
 }
 
 func Load(configPath string) (*Config, error) {
-	viper.SetConfigFile(configPath)
-	viper.SetConfigType("yaml")
+	v := viper.New()
+	v.SetConfigFile(configPath)
+	v.SetConfigType("yaml")
 
 	// Set defaults
-	setDefaults()
+	setDefaults(v)
 
 	// Read config file
-	if err := viper.ReadInConfig(); err != nil {
+	if err := v.ReadInConfig(); err != nil {
 		if _, ok := err.(viper.ConfigFileNotFoundError); ok {
 			return nil, fmt.Errorf("config file not found: %s", configPath)
 		}
@@ -95,7 +98,7 @@ func Load(configPath string) (*Config, error) {
 	}
 
 	var config Config
-	if err := viper.Unmarshal(&config); err != nil {
+	if err := v.UnmarshalExact(&config); err != nil {
 		return nil, fmt.Errorf("error unmarshaling config: %v", err)
 	}
 
@@ -108,39 +111,44 @@ func Load(configPath string) (*Config, error) {
 }
 
 func setDefaults() {
-	viper.SetDefault("server.ssh.port", 2222)
-	viper.SetDefault("server.ssh.host", "0.0.0.0")
-	viper.SetDefault("server.ssh.banner", "Ubuntu 20.04.6 LTS")
-	viper.SetDefault("server.ssh.max_auth_tries", 3)
-	viper.SetDefault("server.ssh.password_auth", true)
-	viper.SetDefault("server.ssh.public_key_auth", true)
+	v.SetDefault("server.ssh.port", 2222)
+	v.SetDefault("server.ssh.host", "127.0.0.1")
+	v.SetDefault("server.ssh.banner", "Ubuntu 20.04.6 LTS")
+	v.SetDefault("server.ssh.max_auth_tries", 3)
+	v.SetDefault("server.ssh.password_auth", true)
+	v.SetDefault("server.ssh.public_key_auth", true)
 
-	viper.SetDefault("server.ftp.port", 2121)
-	viper.SetDefault("server.ftp.host", "0.0.0.0")
-	viper.SetDefault("server.ftp.passive_ports.start", 30000)
-	viper.SetDefault("server.ftp.passive_ports.end", 30100)
-	viper.SetDefault("server.ftp.max_connections", 100)
+	v.SetDefault("server.ftp.port", 2121)
+	v.SetDefault("server.ftp.host", "127.0.0.1")
+	v.SetDefault("server.ftp.passive_ports.start", 30000)
+	v.SetDefault("server.ftp.passive_ports.end", 30100)
+	v.SetDefault("server.ftp.max_connections", 100)
 
-	viper.SetDefault("logging.level", "info")
-	viper.SetDefault("logging.file", "honeypot.log")
-	viper.SetDefault("logging.json_format", true)
-	viper.SetDefault("logging.log_commands", true)
-	viper.SetDefault("logging.log_file_operations", true)
-	viper.SetDefault("logging.log_network_activity", true)
+	v.SetDefault("logging.auth_log", "logs/auth.log")
+	v.SetDefault("logging.command_log", "logs/commands.log")
+	v.SetDefault("logging.file_log", "logs/files.log")
+	v.SetDefault("logging.session_log", "logs/sessions.log")
+	v.SetDefault("logging.security_log", "logs/security.log")
+	v.SetDefault("logging.level", "info")
+	v.SetDefault("logging.file", "honeypot.log")
+	v.SetDefault("logging.json_format", true)
+	v.SetDefault("logging.log_commands", true)
+	v.SetDefault("logging.log_file_operations", true)
+	v.SetDefault("logging.log_network_activity", true)
 
-	viper.SetDefault("sandbox.enabled", true)
-	viper.SetDefault("sandbox.max_sessions", 50)
-	viper.SetDefault("sandbox.session_timeout", "30m")
-	viper.SetDefault("sandbox.memory_limit", "100MB")
-	viper.SetDefault("sandbox.disk_quota", "1GB")
+	v.SetDefault("sandbox.enabled", true)
+	v.SetDefault("sandbox.max_sessions", 50)
+	v.SetDefault("sandbox.session_timeout", "30m")
+	v.SetDefault("sandbox.memory_limit", "100MB")
+	v.SetDefault("sandbox.disk_quota", "1GB")
 
-	viper.SetDefault("filesystem.root_path", "./fake_fs")
-	viper.SetDefault("filesystem.create_common_dirs", true)
-	viper.SetDefault("filesystem.fake_users", true)
-	viper.SetDefault("filesystem.fake_processes", true)
+	v.SetDefault("filesystem.root_path", "./fake_fs")
+	v.SetDefault("filesystem.create_common_dirs", true)
+	v.SetDefault("filesystem.fake_users", true)
+	v.SetDefault("filesystem.fake_processes", true)
 
 	// Default authentication credentials
-	viper.SetDefault("auth.users", []map[string]string{
+	v.SetDefault("auth.users", []map[string]string{
 		{"username": "admin", "password": "admin"},
 		{"username": "root", "password": "root"},
 		{"username": "user", "password": "user"},
@@ -159,14 +167,47 @@ func validateConfig(config *Config) error {
 		return fmt.Errorf("invalid FTP port: %d", config.Server.FTP.Port)
 	}
 
-	if config.Server.FTP.PassivePorts.Start >= config.Server.FTP.PassivePorts.End {
+	if config.Server.FTP.PassivePorts.Start < 1024 || config.Server.FTP.PassivePorts.End > 65535 || config.Server.FTP.PassivePorts.Start >= config.Server.FTP.PassivePorts.End {
 		return fmt.Errorf("invalid passive port range: start=%d, end=%d",
 			config.Server.FTP.PassivePorts.Start, config.Server.FTP.PassivePorts.End)
 	}
 
-	// Create filesystem root if it doesn't exist
-	if err := os.MkdirAll(config.Filesystem.RootPath, 0755); err != nil {
-		return fmt.Errorf("failed to create filesystem root: %v", err)
+	if config.Server.SSH.Port == config.Server.FTP.Port {
+		return fmt.Errorf("SSH and FTP must use distinct ports")
+	}
+	for _, port := range []int{config.Server.SSH.Port, config.Server.FTP.Port} {
+		if port >= config.Server.FTP.PassivePorts.Start && port <= config.Server.FTP.PassivePorts.End {
+			return fmt.Errorf("control port overlaps FTP passive range")
+		}
+	}
+	for _, host := range []string{config.Server.SSH.Host, config.Server.FTP.Host} {
+		if net.ParseIP(host) == nil {
+			return fmt.Errorf("listener host must be an IP address")
+		}
+	}
+	if config.Server.SSH.MaxAuthTries < 1 || config.Server.SSH.MaxAuthTries > 20 {
+		return fmt.Errorf("max_auth_tries must be between 1 and 20")
+	}
+	if !config.Server.SSH.PasswordAuth && !config.Server.SSH.PublicKeyAuth {
+		return fmt.Errorf("enable at least one SSH authentication method")
+	}
+	if !config.Sandbox.Enabled || config.Sandbox.MaxSessions < 1 || config.Sandbox.MaxSessions > 1000 {
+		return fmt.Errorf("session tracking must be enabled with 1 to 1000 sessions")
+	}
+	if config.Server.FTP.MaxConnections < 1 || config.Server.FTP.MaxConnections > 1000 {
+		return fmt.Errorf("FTP max_connections must be between 1 and 1000")
+	}
+	timeout, err := time.ParseDuration(config.Sandbox.SessionTimeout)
+	if err != nil || timeout < time.Second || timeout > 24*time.Hour {
+		return fmt.Errorf("session_timeout must be between 1s and 24h")
+	}
+	for _, user := range config.Auth.Users {
+		if strings.TrimSpace(user.Username) == "" || user.Password == "" {
+			return fmt.Errorf("decoy usernames and passwords must not be empty")
+		}
+	}
+	if len(config.Auth.Users) == 0 {
+		return fmt.Errorf("at least one decoy account is required")
 	}
 
 	return nil

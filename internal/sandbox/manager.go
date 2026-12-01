@@ -15,6 +15,8 @@ type Manager struct {
 	logger   logger.LoggerInterface
 	sessions map[string]*Session
 	mutex    sync.RWMutex
+	done chan struct{}
+	closed bool
 }
 
 type Session struct {
@@ -36,6 +38,7 @@ func NewManager(cfg *config.SandboxConfig, logger logger.LoggerInterface) *Manag
 		config:   cfg,
 		logger:   logger,
 		sessions: make(map[string]*Session),
+		done: make(chan struct{}),
 	}
 
 	// Start cleanup routine
@@ -47,6 +50,8 @@ func NewManager(cfg *config.SandboxConfig, logger logger.LoggerInterface) *Manag
 func (m *Manager) CreateSession(sessionID, clientIP, username string) (*Session, error) {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
+
+	if m.closed { return nil, fmt.Errorf("session manager stopped") }
 
 	// Check if we've reached max sessions
 	if len(m.sessions) >= m.config.MaxSessions {
@@ -105,7 +110,7 @@ func (m *Manager) AddFileAccess(sessionID, filePath string) {
 	defer m.mutex.Unlock()
 
 	if session, exists := m.sessions[sessionID]; exists {
-		session.Files[filePath] = true
+		if len(session.Files) < 256 { session.Files[filePath] = true }
 		session.LastActivity = time.Now()
 	}
 }
@@ -115,7 +120,7 @@ func (m *Manager) AddCommand(sessionID, command string) {
 	defer m.mutex.Unlock()
 
 	if session, exists := m.sessions[sessionID]; exists {
-		session.Commands = append(session.Commands, command)
+		if len(session.Commands) < 256 { session.Commands = append(session.Commands, command) }
 		session.LastActivity = time.Now()
 	}
 }
@@ -175,6 +180,8 @@ func (m *Manager) cleanupRoutine() {
 
 	for {
 		select {
+		case <-m.done:
+			return
 		case <-ticker.C:
 			m.cleanupExpiredSessions()
 		}
@@ -220,6 +227,9 @@ func (m *Manager) cleanupExpiredSessions() {
 func (m *Manager) Shutdown() {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
+	if m.closed { return }
+	m.closed = true
+	close(m.done)
 
 	for sessionID, session := range m.sessions {
 		session.IsActive = false

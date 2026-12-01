@@ -1,81 +1,39 @@
 package filesystem
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
+	"path"
 	"strings"
-	"time"
 
 	"honeypot/internal/config"
 )
 
+// FakeFS contains only synthetic data. No client path is ever passed to the OS.
 type FakeFS struct {
-	rootPath string
-	config   *config.FilesystemConfig
-}
-
-type FileInfo struct {
-	Name    string
-	Size    int64
-	Mode    os.FileMode
-	ModTime time.Time
-	IsDir   bool
-	Content string
+	tree *zip.Reader
 }
 
 func NewFakeFS(cfg *config.FilesystemConfig) (*FakeFS, error) {
-	fs := &FakeFS{
-		rootPath: cfg.RootPath,
-		config:   cfg,
+	var buffer bytes.Buffer
+	w := zip.NewWriter(&buffer)
+	if cfg.CreateCommonDirs {
+		for _, dir := range []string{"bin", "sbin", "usr", "etc", "var", "tmp", "home", "root", "proc", "sys", "dev", "mnt", "opt", "lib", "lib64", "usr/bin", "usr/sbin", "usr/lib", "usr/local", "var/log", "var/tmp", "var/spool", "var/cache", "home/user", "home/admin", "home/guest", "root/.ssh"} {
+			if _, err := w.Create(dir + "/"); err != nil { return nil, err }
+		}
+		if err := writeFixtures(w); err != nil { return nil, err }
 	}
-
-	if err := fs.initialize(); err != nil {
-		return nil, fmt.Errorf("failed to initialize fake filesystem: %v", err)
-	}
-
-	return fs, nil
+	if err := w.Close(); err != nil { return nil, err }
+	data := buffer.Bytes()
+	tree, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil { return nil, err }
+	return &FakeFS{tree: tree}, nil
 }
 
-func (fs *FakeFS) initialize() error {
-	// Remove existing fake filesystem to avoid conflicts
-	if err := os.RemoveAll(fs.rootPath); err != nil {
-		// Ignore error if directory doesn't exist
-	}
-
-	// Create root directory
-	if err := os.MkdirAll(fs.rootPath, 0755); err != nil {
-		return err
-	}
-
-	if fs.config.CreateCommonDirs {
-		// Create common Linux directories
-		dirs := []string{
-			"bin", "sbin", "usr", "etc", "var", "tmp", "home", "root",
-			"proc", "sys", "dev", "mnt", "opt", "lib", "lib64",
-			"usr/bin", "usr/sbin", "usr/lib", "usr/local",
-			"var/log", "var/tmp", "var/spool", "var/cache",
-			"home/user", "home/admin", "home/guest",
-			"root/.ssh",
-		}
-
-		for _, dir := range dirs {
-			path := filepath.Join(fs.rootPath, dir)
-			if err := os.MkdirAll(path, 0755); err != nil {
-				return err
-			}
-		}
-
-		// Create fake files
-		if err := fs.createFakeFiles(); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (fs *FakeFS) createFakeFiles() error {
+func writeFixtures(w *zip.Writer) error {
 	files := map[string]string{
 		"etc/passwd": `root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
@@ -447,88 +405,38 @@ tar -czf backup.tar.gz /home/
 echo "Backup completed."`,
 	}
 
-	for filePath, content := range files {
-		fullPath := filepath.Join(fs.rootPath, filePath)
-		if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
-			return err
-		}
+	for name, content := range files {
+		entry, err := w.Create(name)
+		if err != nil { return err }
+		if _, err := entry.Write([]byte(content)); err != nil { return err }
 	}
-
 	return nil
 }
 
-func (fs *FakeFS) GetRealPath(virtualPath string) string {
-	// Clean and normalize the path
-	cleanPath := filepath.Clean(virtualPath)
-	if !filepath.IsAbs(cleanPath) {
-		cleanPath = filepath.Join("/", cleanPath)
+func virtualName(name string) (string, error) {
+	if strings.ContainsAny(name, "\\\x00:") {
+		return "", fmt.Errorf("invalid virtual path")
 	}
-
-	// Remove leading slash and join with root
-	relativePath := strings.TrimPrefix(cleanPath, "/")
-	return filepath.Join(fs.rootPath, relativePath)
+	name = strings.TrimPrefix(path.Clean("/"+name), "/")
+	if name == "" { name = "." }
+	if !fs.ValidPath(name) { return "", fmt.Errorf("invalid virtual path") }
+	return name, nil
 }
 
-func (fs *FakeFS) Exists(path string) bool {
-	realPath := fs.GetRealPath(path)
-	_, err := os.Stat(realPath)
-	return err == nil
+func (f *FakeFS) Exists(name string) bool { _, err := f.Stat(name); return err == nil }
+func (f *FakeFS) IsDir(name string) bool { info, err := f.Stat(name); return err == nil && info.IsDir() }
+func (f *FakeFS) Stat(name string) (os.FileInfo, error) {
+	n, err := virtualName(name)
+	if err != nil { return nil, err }
+	return fs.Stat(f.tree, n)
 }
-
-func (fs *FakeFS) IsDir(path string) bool {
-	realPath := fs.GetRealPath(path)
-	info, err := os.Stat(realPath)
-	return err == nil && info.IsDir()
+func (f *FakeFS) ReadDir(name string) ([]os.DirEntry, error) {
+	n, err := virtualName(name)
+	if err != nil { return nil, err }
+	return fs.ReadDir(f.tree, n)
 }
-
-func (fs *FakeFS) ReadDir(path string) ([]os.DirEntry, error) {
-	realPath := fs.GetRealPath(path)
-	return os.ReadDir(realPath)
-}
-
-func (fs *FakeFS) ReadFile(path string) ([]byte, error) {
-	realPath := fs.GetRealPath(path)
-	return os.ReadFile(realPath)
-}
-
-func (fs *FakeFS) WriteFile(path string, data []byte) error {
-	realPath := fs.GetRealPath(path)
-
-	// Ensure directory exists
-	if err := os.MkdirAll(filepath.Dir(realPath), 0755); err != nil {
-		return err
-	}
-
-	return os.WriteFile(realPath, data, 0644)
-}
-
-// WriteFileSafe writes a file with NO execution permissions (644 = rw-r--r--)
-func (fs *FakeFS) WriteFileSafe(path string, data []byte) error {
-	realPath := fs.GetRealPath(path)
-
-	// Ensure directory exists
-	if err := os.MkdirAll(filepath.Dir(realPath), 0755); err != nil {
-		return err
-	}
-
-	// Write file with NO execution permissions (644 = rw-r--r--)
-	return os.WriteFile(realPath, data, 0644)
-}
-
-func (fs *FakeFS) CreateDir(path string) error {
-	realPath := fs.GetRealPath(path)
-	return os.MkdirAll(realPath, 0755)
-}
-
-func (fs *FakeFS) Remove(path string) error {
-	realPath := fs.GetRealPath(path)
-	return os.RemoveAll(realPath)
-}
-
-func (fs *FakeFS) Stat(path string) (os.FileInfo, error) {
-	realPath := fs.GetRealPath(path)
-	return os.Stat(realPath)
+func (f *FakeFS) ReadFile(name string) ([]byte, error) {
+	n, err := virtualName(name)
+	if err != nil { return nil, err }
+	return fs.ReadFile(f.tree, n)
 }
