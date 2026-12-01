@@ -14,5 +14,7 @@ services:
     stop_grace_period: 35s
     volumes:
       - events:/app/logs
+      - identity:/app/data
 volumes:
   events:
+  identity:

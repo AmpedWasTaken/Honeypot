@@ -3,6 +3,7 @@ server:
     port: 2222
     host: "0.0.0.0"
     banner: "Ubuntu 20.04.6 LTS"
+    host_key_file: "data/ssh_host_ed25519_key"
     max_auth_tries: 3
     password_auth: true
     public_key_auth: false

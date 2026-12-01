@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	"honeypot/internal/filesystem"
 	"honeypot/internal/logger"
@@ -22,6 +23,8 @@ type FakeShell struct {
 	currentDir     string
 	windowWidth    int
 	windowHeight   int
+	startedAt time.Time
+	history []string
 }
 
 func NewFakeShell(fs *filesystem.FakeFS, logger logger.LoggerInterface, sessionID, clientIP, username string, sandboxManager *sandbox.Manager) *FakeShell {
@@ -41,6 +44,7 @@ func NewFakeShell(fs *filesystem.FakeFS, logger logger.LoggerInterface, sessionI
 		currentDir:     homeDir,
 		windowWidth:    80,
 		windowHeight:   24,
+		startedAt: time.Now().UTC(),
 	}
 }
 
@@ -51,7 +55,7 @@ func (s *FakeShell) Run(sess ssh.Session) {
 	sess.Write([]byte(" * Documentation:  https://help.ubuntu.com\n"))
 	sess.Write([]byte(" * Management:     https://landscape.canonical.com\n"))
 	sess.Write([]byte(" * Support:        https://ubuntu.com/advantage\n\n"))
-	sess.Write([]byte("Last login: " + s.getCurrentTime() + " from " + s.clientIP + "\n\n"))
+	sess.Write([]byte("\n"))
 
 	// Log that shell is starting
 	s.logger.Info("Shell started for session: ", s.sessionID)
@@ -133,6 +137,9 @@ func (s *FakeShell) Run(sess ssh.Session) {
 
 func (s *FakeShell) ExecuteCommand(command string) string {
 	if len(command) > 4096 { return "command too long" }
+	if strings.TrimSpace(command) == "" { return "" }
+	if len(s.history) == 128 { copy(s.history, s.history[1:]); s.history = s.history[:127] }
+	s.history = append(s.history, command)
 	s.sandboxManager.AddCommand(s.sessionID, command)
 	s.logger.LogCommand(s.sessionID, s.clientIP, s.username, command, true, nil)
 
@@ -217,18 +224,20 @@ func (s *FakeShell) SetWindowSize(width, height int) {
 }
 
 func (s *FakeShell) handleLS(args []string) string {
-	path := s.currentDir
-	if len(args) > 0 {
-		path = args[0]
+	target := s.currentDir
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "-") { continue }
+		if strings.HasPrefix(arg, "/") { target = path.Clean(arg) } else { target = path.Join(s.currentDir, arg) }
+		break
 	}
 
-	if !s.fs.IsDir(path) {
-		return fmt.Sprintf("ls: cannot access '%s': No such file or directory", path)
+	if !s.fs.IsDir(target) {
+		return fmt.Sprintf("ls: cannot access '%s': No such file or directory", target)
 	}
 
-	entries, err := s.fs.ReadDir(path)
+	entries, err := s.fs.ReadDir(target)
 	if err != nil {
-		return fmt.Sprintf("ls: cannot access '%s': %v", path, err)
+		return fmt.Sprintf("ls: cannot access '%s': %v", target, err)
 	}
 
 	var result strings.Builder
@@ -362,34 +371,30 @@ Swap:       2097152           0     2097152`
 }
 
 func (s *FakeShell) handleUptime() string {
-	return " 00:00:01 up 1 day,  2:30,  1 user,  load average: 0.00, 0.00, 0.00"
+	now := time.Now().UTC()
+	elapsed := now.Sub(s.startedAt)
+	return fmt.Sprintf("%s up %d min, 1 user, load average: 0.00, 0.00, 0.00", now.Format("15:04:05"), int(elapsed.Minutes()))
 }
 
 func (s *FakeShell) handleHistory() string {
-	return `    1  ls
-    2  pwd
-    3  whoami
-    4  ps
-    5  history`
-}
-
-func (s *FakeShell) getCurrentTime() string {
-	// Return a realistic last login time
-	return "Mon Jan 15 14:30:25 2024"
+	var result strings.Builder
+	for i, command := range s.history {
+		fmt.Fprintf(&result, "%5d  %s\n", i+1, command)
+	}
+	return strings.TrimSuffix(result.String(), "\n")
 }
 
 func (s *FakeShell) handleDate() string {
-	return "Mon Jan 15 14:30:25 UTC 2024"
+	return time.Now().UTC().Format("Mon Jan _2 15:04:05 MST 2006")
 }
 
 func (s *FakeShell) handleWho() string {
-	return fmt.Sprintf("%s   pts/0        %s  14:30   still logged in", s.username, s.clientIP)
+	return fmt.Sprintf("%s pts/0 %s (%s)", s.username, s.startedAt.Format("2006-01-02 15:04"), s.clientIP)
 }
 
 func (s *FakeShell) handleW() string {
-	return fmt.Sprintf(` 14:30:25 up 1 day,  2:30,  1 user,  load average: 0.00, 0.00, 0.00
-USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
-%s   pts/0        %s  14:30    0.00s  0.00s  0.00s w`, s.username, s.clientIP)
+	return s.handleUptime() + "\nUSER TTY FROM LOGIN@ WHAT\n" +
+		fmt.Sprintf("%s pts/0 %s %s w", s.username, s.clientIP, s.startedAt.Format("15:04"))
 }
 
 func (s *FakeShell) handleSudo(args []string) string {
