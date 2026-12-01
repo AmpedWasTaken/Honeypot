@@ -1,0 +1,9 @@
+.git
+.github
+logs
+data
+dist
+honeypot
+honeypot.exe
+*.log
+.env

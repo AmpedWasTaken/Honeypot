@@ -1,0 +1,9 @@
+/honeypot
+/honeypot.exe
+/dist/
+/logs/
+/data/
+*.log
+*.test
+coverage.out
+.env
