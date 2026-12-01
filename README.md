@@ -144,7 +144,7 @@ go build ./...
 go run . -check-config
 ```
 
-CI runs build, tests, race detection, vet and dependency vulnerability checks. A failed or missing check is a release blocker, not evidence that the project is secure.
+CI runs module lock verification, build, tests, race detection, vet and dependency vulnerability checks. Integration tests connect only to local ephemeral listeners, pin the generated SSH host key, exercise authentication and verify that forwarding remains disabled. A failed or missing check is a release blocker, not evidence that the project is secure.
 
 ```text
 main.go               CLI and process lifecycle

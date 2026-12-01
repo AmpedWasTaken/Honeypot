@@ -85,7 +85,7 @@ func (s *Server) handleSession(sess ssh.Session) {
 	}()
 	s.logger.LogSession(sessionID, clientIP, username, "SSH session started", true, nil)
 	shell := NewFakeShell(s.fakeFS, s.logger, sessionID, clientIP, username, s.sandboxManager)
-	if _, _, isPty := sess.Pty(); isPty || len(sess.Command()) == 0 {
+	if len(sess.Command()) == 0 {
 		shell.Run(sess)
 	} else {
 		command := strings.Join(sess.Command(), " ")

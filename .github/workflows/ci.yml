@@ -6,6 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  module-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Resolve and verify module lock
+        run: |
+          go mod tidy
+          echo '--- BEGIN GO.MOD ---'
+          cat go.mod
+          echo '--- END GO.MOD ---'
+          echo '--- BEGIN GO.SUM ---'
+          cat go.sum
+          echo '--- END GO.SUM ---'
+          git diff --exit-code -- go.mod go.sum
   verify:
     runs-on: ubuntu-latest
     strategy:
