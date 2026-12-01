@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title description">
+  <title id="title">Honeypot</title>
+  <desc id="description">SSH and FTP deception sensor. A dark technical banner with amber network nodes and a hexagonal sensor symbol.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#161b22"/>
+      <stop offset="1" stop-color="#090d13"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop offset="0" stop-color="#e8aa45" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#e8aa45" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd88b"/>
+      <stop offset="1" stop-color="#d99433"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#90a4b8" stroke-opacity=".065"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect x="1" y="1" width="1198" height="318" rx="18"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="320" fill="url(#background)"/>
+    <rect width="1200" height="320" fill="url(#grid)"/>
+    <ellipse cx="955" cy="155" rx="320" ry="250" fill="url(#light)"/>
+    <path d="M0 0H1200" stroke="#e9b65b" stroke-width="3" opacity=".8"/>
+    <path d="M48 51h20m-20 0v20M1152 51h-20m20 0v20M48 269h20m-20 0v-20M1152 269h-20m20 0v-20" stroke="#536170" stroke-width="1.5" fill="none"/>
+    <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace">
+      <circle cx="87" cy="70" r="4" fill="#e9b65b"/>
+      <text x="102" y="75" font-size="12" font-weight="600" letter-spacing="2.5" fill="#e9b65b">DEFENSIVE SECURITY / GO</text>
+      <text x="86" y="159" font-size="75" font-weight="700" letter-spacing="-4" fill="#f3f5f7">Honeypot<tspan fill="#e9b65b">.</tspan></text>
+      <text x="89" y="196" font-size="19" letter-spacing=".1" fill="#b8c2ce">SSH &amp; FTP deception sensor</text>
+      <path d="M89 220H570" stroke="#333f4d"/>
+      <text x="89" y="252" font-size="12" letter-spacing="1.1" fill="#9ba8b7">SIMULATED SERVICES</text>
+      <circle cx="249" cy="248" r="2" fill="#e9b65b"/>
+      <text x="263" y="252" font-size="12" letter-spacing="1.1" fill="#9ba8b7">STRUCTURED EVENTS</text>
+      <circle cx="422" cy="248" r="2" fill="#e9b65b"/>
+      <text x="436" y="252" font-size="12" letter-spacing="1.1" fill="#9ba8b7">CONTAINMENT</text>
+    </g>
+    <g fill="none" stroke="#e9b65b">
+      <circle cx="945" cy="155" r="113" stroke-opacity=".10"/>
+      <circle cx="945" cy="155" r="91" stroke-opacity=".18" stroke-dasharray="3 7"/>
+      <circle cx="945" cy="155" r="70" stroke-opacity=".28"/>
+      <path d="M945 79 1011 117v76l-66 38-66-38v-76Z" fill="#111820" stroke="url(#amber)" stroke-width="2.5"/>
+      <path d="M945 99 994 127v56l-49 28-49-28v-56Z" stroke-opacity=".45" stroke-width="1.2"/>
+      <path d="M945 112 980 132v40l-35 20-35-20v-40Z" fill="#e9b65b" fill-opacity=".08" stroke-opacity=".75" stroke-width="1.5"/>
+      <path d="M922 144l13 11-13 11m20 0h25" stroke="url(#amber)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M879 133h-56l-24-24h-39m119 68h-56l-24 24h-39m251-46h55" stroke-opacity=".55" stroke-width="1.5"/>
+      <circle cx="945" cy="79" r="4" fill="#e9b65b"/>
+      <circle cx="945" cy="231" r="3" fill="#e9b65b" fill-opacity=".7"/>
+    </g>
+    <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="600" text-anchor="middle">
+      <rect x="690" y="94" width="70" height="30" rx="6" fill="#161f29" stroke="#526071"/>
+      <text x="725" y="113" fill="#d2dae4">SSH</text>
+      <rect x="690" y="186" width="70" height="30" rx="6" fill="#161f29" stroke="#526071"/>
+      <text x="725" y="205" fill="#d2dae4">FTP</text>
+      <rect x="1066" y="140" width="77" height="30" rx="6" fill="#161f29" stroke="#526071"/>
+      <text x="1104.5" y="159" fill="#d2dae4">EVENTS</text>
+      <text x="945" y="274" font-size="10" letter-spacing="2" fill="#ad9d85">VIRTUAL SENSOR</text>
+    </g>
+    <g fill="#e9b65b">
+      <circle cx="760" cy="109" r="3"/>
+      <circle cx="760" cy="201" r="3"/>
+      <circle cx="1066" cy="155" r="3"/>
+    </g>
+  </g>
+  <rect x="1" y="1" width="1198" height="318" rx="18" fill="none" stroke="#38434f"/>
+</svg>

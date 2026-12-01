@@ -1,81 +1,76 @@
-# Honeypot
+<div align="center">
+
+<img src="docs/assets/header.svg" alt="Honeypot — SSH and FTP deception sensor" width="100%" />
+
+<br />
 
 [![CI](https://github.com/AmpedWasTaken/Honeypot/actions/workflows/ci.yml/badge.svg)](https://github.com/AmpedWasTaken/Honeypot/actions/workflows/ci.yml)
-![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white)
-![Protocols](https://img.shields.io/badge/protocols-SSH%20%7C%20FTP-333333)
+![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=flat&logo=go&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-supported-2496ED?style=flat&logo=docker&logoColor=white)
+![Protocols](https://img.shields.io/badge/SSH_%2F_FTP-deception-e9b65b?style=flat)
 
-**A lightweight SSH and FTP deception sensor written in Go.**
+A lightweight deception sensor for observing SSH and FTP activity in an isolated Linux-like environment.
 
-Honeypot emulates a Linux environment, records interactions with decoy services, and produces structured security events for defensive monitoring and research. It does not expose a real shell, run submitted commands, or store uploaded payloads.
+[Quick start](#quick-start) · [Architecture](#architecture) · [Configuration](#configuration) · [Telemetry](#telemetry) · [Deployment](docs/DEPLOYMENT.md)
 
-> **Deployment status:** Hardened development release. Use the isolated lab setup first. Public deployment requires passing CI, dependency review, network containment, and operational acceptance testing. Do not install on a production workload or a trusted network.
+</div>
 
-## Capabilities
+## Overview
 
-| Component | Implementation |
-| --- | --- |
-| SSH sensor | Interactive shell and single-command simulation; configurable decoy authentication |
-| FTP sensor | Read-only browsing and retrieval of synthetic files; passive transfers with peer validation |
-| Virtual filesystem | Immutable, memory-backed Linux fixtures; no mapping of client paths to host files |
-| Security telemetry | JSON Lines authentication, command, file-operation, session and security logs |
-| Resource controls | Bounded accepted connections, tracked sessions, input lengths and session lifetimes |
-| Containment | No host command execution, no real outbound requests from simulated commands, no active FTP or payload storage |
-| Operations | Configuration validation, signal handling, startup error propagation, Docker and Compose |
+Honeypot is a Go-based SSH and FTP honeypot for defensive security monitoring and research. It exposes simulated services, records interactions as structured events, and serves an in-memory filesystem containing synthetic Linux fixtures.
 
-## Architecture
+There is no real shell behind the service. Submitted commands are simulated, file uploads are rejected, and client-controlled paths are never mapped to the host filesystem.
 
-```mermaid
-flowchart LR
-    Client[SSH / FTP client] --> SSH[SSH listener]
-    Client --> FTP[FTP listener]
-    SSH --> Shell[Simulated shell]
-    FTP --> ReadOnly[Read-only FTP]
-    Shell --> FS[Immutable virtual filesystem]
-    ReadOnly --> FS
-    SSH --> Session[Bounded session manager]
-    FTP --> Session
-    SSH --> Logs[JSONL event logs]
-    FTP --> Logs
-    Session --> Logs
-    Logs --> Collector[External collector / SIEM]
-```
+> [!IMPORTANT]
+> This is a hardened development release, not a verified production appliance. Start in an isolated lab. Public deployment requires passing CI, dependency review, network containment, and operational acceptance testing.
 
-All files served by the sensor are synthetic. The application session manager is not an operating-system sandbox. Use separate infrastructure and external resource and network controls.
+## Features
+
+| | |
+| :--- | :--- |
+| **SSH** | Interactive shell simulation, individual commands, decoy authentication and persistent SSH host identity. |
+| **FTP** | Read-only file browsing and retrieval, with peer-validated passive transfers. |
+| **Virtual filesystem** | Immutable Linux fixtures held in memory, separate from the host filesystem. |
+| **Telemetry** | JSONL authentication, command, file, session and security events. |
+| **Resource limits** | Bounded connections, session lifetimes, command input and session history. |
+| **Containment** | No host command execution, live outbound requests from simulated commands, active FTP or payload storage. |
+| **Deployment** | Strict YAML configuration, graceful shutdown, Docker and Compose support. |
 
 ## Quick start
 
-Requirements: a supported Go release (1.26 or newer recommended), or Docker with Compose. The default configuration binds to loopback only.
+Requires Go 1.26 or newer, or Docker with Compose. The supplied configuration binds to loopback by default.
+
+### Go
 
 ```bash
 git clone https://github.com/AmpedWasTaken/Honeypot.git
 cd Honeypot
+
 go mod download
 go run . -check-config
 go run .
 ```
 
-In a second terminal:
+Connect from a second terminal using the sample decoy account:
 
 ```bash
 ssh -p 2222 admin@127.0.0.1
-# Decoy password: admin
+# Password: admin
 # Try: pwd, whoami, ls /etc, cat /etc/hostname, exit
 
 curl --ftp-pasv --user admin:admin ftp://127.0.0.1:2121/
 ```
 
-Only use the supplied fictional credentials or other dedicated decoy accounts. Never reuse actual account passwords.
-
-To build a standalone binary:
+Build a standalone binary:
 
 ```bash
 go build -trimpath -o honeypot .
 ./honeypot -config config.yaml
 ```
 
-On Windows use `go build -trimpath -o honeypot.exe .` and `.\honeypot.exe -config config.yaml`.
+On Windows, build with `go build -trimpath -o honeypot.exe .` and run `.\honeypot.exe -config config.yaml`.
 
-## Container deployment
+### Docker
 
 ```bash
 docker compose up --build -d
@@ -83,48 +78,100 @@ docker compose logs -f
 docker compose down
 ```
 
-Compose runs the service as a non-root user with a read-only container root, dropped capabilities, no-new-privileges, CPU/memory/PID limits, and a dedicated log volume. Published ports are bound to loopback by default. FTP clients should prefer EPSV when using NAT because PASV advertises the server-side local address.
+The Compose configuration runs as a non-root user with a read-only container root, dropped capabilities, no-new-privileges, CPU/memory/PID limits, and dedicated event and identity volumes.
 
-The container is a defense-in-depth layer, not a complete isolation boundary. See [deployment guidance](docs/DEPLOYMENT.md) before changing any public bindings.
+Ports are published on loopback only. Prefer EPSV for FTP behind NAT, since PASV advertises the server-side local address.
+
+| Service | Default endpoint |
+| :--- | :--- |
+| SSH | `127.0.0.1:2222` |
+| FTP | `127.0.0.1:2121` |
+| FTP passive data | `127.0.0.1:30000–30100` |
+
+Read the [deployment guide](docs/DEPLOYMENT.md) before changing any public bindings. Containers provide defense in depth, not a complete isolation boundary.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client["SSH / FTP client"] --> SSH["SSH listener"]
+    Client --> FTP["FTP listener"]
+    SSH --> Shell["Simulated shell"]
+    FTP --> ReadOnly["Read-only FTP"]
+    Shell --> FS["Immutable virtual filesystem"]
+    ReadOnly --> FS
+    SSH --> Session["Bounded session manager"]
+    FTP --> Session
+    SSH --> Logs["JSONL event logs"]
+    FTP --> Logs
+    Session --> Logs
+    Logs --> Collector["External collector / SIEM"]
+```
+
+All served files are synthetic. Session management is an application-level control, not an operating-system sandbox. Use separate infrastructure and external resource and network controls.
 
 ## Configuration
 
-Run `./honeypot -check-config -config config.yaml` before restarting. Unknown YAML fields are rejected.
+Settings are defined in [`config.yaml`](config.yaml). Unknown YAML fields are rejected. Validate the configuration before restarting:
+
+```bash
+go run . -check-config -config config.yaml
+```
 
 | Setting | Default | Description |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | `server.ssh.host` / `port` | `127.0.0.1:2222` | SSH control endpoint |
+| `server.ssh.host_key_file` | `data/ssh_host_ed25519_key` | Dedicated persistent SSH host key |
+| `server.ssh.max_auth_tries` | `3` | SSH authentication attempt limit |
+| `server.ssh.password_auth` | `true` | Enable decoy password authentication |
+| `server.ssh.public_key_auth` | `false` in example | Optional decoy key acceptance, not real identity validation |
 | `server.ftp.host` / `port` | `127.0.0.1:2121` | FTP control endpoint |
 | `server.ftp.passive_ports` | `30000–30100` | Inclusive passive data range |
 | `server.ftp.max_connections` | `100` | Accepted FTP connection limit |
-| `server.ssh.host_key_file` | `data/ssh_host_ed25519_key` | Dedicated persistent SSH host key |
-| `server.ssh.max_auth_tries` | `3` | SSH authentication attempt limit |
-| `server.ssh.password_auth` | `true` | Enable decoy password auth |
-| `server.ssh.public_key_auth` | `false` in example | Optional decoy key acceptance for configured usernames, not real identity validation |
 | `sandbox.max_sessions` | `50` | Shared tracked session cap and SSH connection cap |
 | `sandbox.session_timeout` | `30m` | Connection lifetime and inactive-session cleanup |
 | `filesystem.create_common_dirs` | `true` | Load built-in synthetic fixtures |
 | `auth.users` | Example decoy accounts | Accepted simulated logins |
 
-Log destinations are configured under `logging`. The current enhanced logger always emits JSONL event files. Legacy `logging.file`, `level`, `json_format`, `log_network_activity`, `filesystem.root_path`, `fake_users`, `fake_processes`, `server.ssh.banner`, `sandbox.memory_limit` and `disk_quota` are retained for config compatibility, not enforced controls. Apply OS/container limits and log quotas instead. SSH host identity is stored in `server.ssh.host_key_file` (default `data/ssh_host_ed25519_key`). A dedicated key is generated on first start and reused across restarts. The Compose identity volume persists it. Keep this key private, use a unique key per installation, and never reuse a real server key.
+A dedicated SSH host key is generated on first start and reused across restarts. Keep it private and unique to each installation. Never reuse a production key or real account credentials.
+
+<details>
+<summary>Legacy configuration fields</summary>
+
+The enhanced logger emits JSONL event files. The following settings remain accepted for compatibility but do not enforce controls: `logging.file`, `logging.level`, `logging.json_format`, `logging.log_network_activity`, `filesystem.root_path`, `filesystem.fake_users`, `filesystem.fake_processes`, `server.ssh.banner`, `sandbox.memory_limit` and `sandbox.disk_quota`.
+
+Use OS or container resource limits and log quotas instead.
+
+</details>
 
 ## Telemetry
 
-The default event destinations are:
+Events are written locally as JSON Lines, suitable for ingestion into an external log collector or SIEM.
 
-| File | Content |
-| --- | --- |
+| Event file | Content |
+| :--- | :--- |
 | `logs/auth.log` | Decoy authentication attempts and outcomes |
 | `logs/commands.log` | SSH commands and FTP control operations |
 | `logs/files.log` | File operation attempts and transfer results |
 | `logs/sessions.log` | Session lifecycle and summaries |
 | `logs/security.log` | Security events from the shell simulation |
 
-Representative synthetic event:
+Example synthetic event:
 
 ```json
-{"timestamp":"2026-01-01T12:00:00Z","level":"info","message":"Authentication attempt","session_id":"ftp_example","client_ip":"192.0.2.10:54321","username":"admin","operation":"password","success":false}
+{
+  "timestamp": "2026-01-01T12:00:00Z",
+  "level": "info",
+  "message": "Authentication attempt",
+  "session_id": "ftp_example",
+  "client_ip": "192.0.2.10:54321",
+  "username": "admin",
+  "operation": "password",
+  "success": false
+}
 ```
+
+Inspect events from the host when running the binary directly:
 
 ```bash
 tail -f logs/auth.log
@@ -132,7 +179,7 @@ jq -c 'select(.success == false)' logs/auth.log
 jq -r '.command // empty' logs/commands.log
 ```
 
-Forward JSONL files to your own collector, such as a SIEM or log forwarder. The repository does not include one. Authentication passwords are not deliberately retained in event fields; arbitrary command text may contain secrets or personal data. Treat event files as sensitive and untrusted input. Never publish raw session logs.
+A log collector is not bundled. Authentication passwords are not deliberately retained in event fields, but arbitrary command text may contain secrets or personal data. Treat logs as sensitive, untrusted input and never publish raw sessions.
 
 ## Development
 
@@ -144,28 +191,43 @@ go build ./...
 go run . -check-config
 ```
 
-CI runs build, tests, race detection, vet and dependency vulnerability checks. A failed or missing check is a release blocker, not evidence that the project is secure.
+CI runs build, tests, race detection, vet and dependency vulnerability checks. A failed or missing check blocks a release; passing checks alone do not prove security.
+
+<details>
+<summary>Repository structure</summary>
 
 ```text
 main.go               CLI and process lifecycle
-internal/config/      Strict YAML loading and validation
-internal/server/      Listener orchestration and connection limits
-internal/ssh/         SSH protocol and simulated shell
-internal/ftp/         Read-only FTP protocol and passive data transfers
-internal/filesystem/  In-memory synthetic filesystem
-internal/sandbox/     Bounded session tracking and expiry
-internal/logger/      Structured security event logging
+internal/
+  config/             Strict YAML loading and validation
+  server/             Listener orchestration and connection limits
+  ssh/                SSH protocol and simulated shell
+  ftp/                Read-only FTP protocol and passive transfers
+  filesystem/         In-memory synthetic filesystem
+  sandbox/            Bounded session tracking and expiry
+  logger/             Structured security events
 docs/                 Deployment and operational guidance
 ```
 
+</details>
+
 ## Limitations and roadmap
 
-Current scope is low/medium-interaction deception, not a general-purpose sandbox or an intrusion-prevention product. FTP is plaintext, active mode is disabled, uploads and mutations are rejected, and command outputs are simulated. No claim is made that the sensor is indistinguishable from a real server.
+This is a low/medium-interaction honeypot, not an intrusion-prevention product or general-purpose sandbox. FTP is plaintext, active mode is disabled, uploads and mutations are rejected, and shell output is simulated. The sensor is not claimed to be indistinguishable from a real server.
 
 Next release gates: passing dependency vulnerability audit, log rotation/retention, protocol integration and load tests, metrics and health checks, and externally validated network containment.
 
-## Security and responsible use
+## Security
 
-Deploy only on infrastructure you own or are authorized to monitor. Do not connect decoys to production networks or reuse production credentials. Review [SECURITY.md](SECURITY.md) for reporting and [deployment guidance](docs/DEPLOYMENT.md) for containment.
+Deploy only on infrastructure you own or are authorized to monitor. Keep the decoy separate from production networks and use dedicated fictional credentials.
 
-Maintained by [AmpedWasTaken](https://github.com/AmpedWasTaken). No software license has been selected in this repository; contact the maintainer for reuse permissions.
+- [Deployment and containment](docs/DEPLOYMENT.md)
+- [Responsible disclosure](SECURITY.md)
+
+No software license has been selected; contact the maintainer for reuse permissions.
+
+---
+
+<div align="center">
+  <sub>Maintained by <a href="https://github.com/AmpedWasTaken">AmpedWasTaken</a></sub>
+</div>
