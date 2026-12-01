@@ -162,7 +162,7 @@ docs/                 Deployment and operational guidance
 
 Current scope is low/medium-interaction deception, not a general-purpose sandbox or an intrusion-prevention product. FTP is plaintext, active mode is disabled, uploads and mutations are rejected, and command outputs are simulated. No claim is made that the sensor is indistinguishable from a real server.
 
-Next release gates: dependency upgrades and vulnerability audit, log rotation/retention, protocol integration and load tests, metrics and health checks, and externally validated network containment.
+Next release gates: passing dependency vulnerability audit, log rotation/retention, protocol integration and load tests, metrics and health checks, and externally validated network containment.
 
 ## Security and responsible use
 
